@@ -9,4 +9,4 @@
 | R5 | The NBP API is unavailable | No new rates | Last stored rates with their date; no trading after 24 hours without a successful check (S14) |
 | R6 | An older reply arrives after a newer one | The screen returns to an old balance | Account version; older snapshots are ignored (S13) |
 | R7 | The phone is lost or shared | Another person reads account data | Token in SecureStore, saved data deleted at logout, sessions expire |
-| R8 | The team falls behind | M2 or M3 is incomplete | One read and one write path first, then the other functions |
+| R8 | The work falls behind schedule | M2 or M3 is incomplete | One read and one write path first, then the other functions |

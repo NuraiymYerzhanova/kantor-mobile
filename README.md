@@ -1,6 +1,6 @@
 # KantorMobile: Mobile Currency Exchange System
 
-Team project for *Network Issues in Mobile Systems 2026-2027* (Project A), group L2026_20.
+Project for *Network Issues in Mobile Systems 2026-2027* (Project A) by Nuraiym Yerzhanova, group L2026_20.
 Users sign up, add **simulated** money, see NBP exchange rates, and buy and sell currency.
 The app is designed to stay correct when the mobile connection is slow, lost or restored.
 
