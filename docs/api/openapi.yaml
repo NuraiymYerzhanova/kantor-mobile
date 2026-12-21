@@ -1,0 +1,207 @@
+openapi: 3.0.3
+info:
+  title: KantorMobile API
+  version: 0.1.0
+  description: >
+    M1 contract. Amounts and rates are decimal strings. Every route except
+    register, login and health needs a bearer token. All money is virtual.
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+paths:
+  /health:
+    get:
+      summary: Check that the service can be reached
+      security: []
+      responses:
+        '200': { description: Service is running }
+  /auth/register:
+    post:
+      summary: Create an account, its PLN wallet and a session
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RegisterRequest' } } } }
+      responses:
+        '201': { description: Account created, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /auth/login:
+    post:
+      summary: Sign in
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LoginRequest' } } } }
+      responses:
+        '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      summary: End this session
+      responses:
+        '204': { description: Session ended }
+        '401': { $ref: '#/components/responses/Error' }
+  /rates:
+    get:
+      summary: Latest stored rates
+      responses:
+        '200': { description: Rates, content: { application/json: { schema: { $ref: '#/components/schemas/Rates' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /rates/{code}/history:
+    get:
+      summary: Past rates of one currency, 93 days at most
+      parameters:
+        - { name: code, in: path, required: true, schema: { $ref: '#/components/schemas/ForeignCurrency' } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: 'Rates by date; empty if none were published', content: { application/json: { schema: { $ref: '#/components/schemas/RateHistory' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /wallets:
+    get:
+      summary: Balances of the signed-in user
+      responses:
+        '200': { description: Balances, content: { application/json: { schema: { $ref: '#/components/schemas/Wallets' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /transactions:
+    get:
+      summary: Transactions of the signed-in user, newest first
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: beforeVersion, in: query, description: Return transactions older than this account version, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Transactions, content: { application/json: { schema: { $ref: '#/components/schemas/Transactions' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /fundings:
+    post:
+      summary: Add simulated PLN
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FundingRequest' } } } }
+      responses: &change
+        '201': { description: Completed now, content: { application/json: { schema: { $ref: '#/components/schemas/Outcome' } } } }
+        '200': { description: This operation ID was already completed; stored outcome, content: { application/json: { schema: { $ref: '#/components/schemas/Outcome' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { description: Rejected by a business rule; the rejection is stored, content: { application/json: { schema: { $ref: '#/components/schemas/Outcome' } } } }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /trades:
+    post:
+      summary: Buy or sell a currency
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TradeRequest' } } } }
+      responses: *change
+  /operations/{operationId}:
+    get:
+      summary: Final outcome of an operation
+      parameters:
+        - { name: operationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Completed or rejected, content: { application/json: { schema: { $ref: '#/components/schemas/Outcome' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  responses:
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Money: { type: string, pattern: '^\d{1,16}\.\d{2}$', example: '431.20' }
+    Rate: { type: string, example: '4.3120' }
+    ForeignCurrency: { type: string, enum: [USD, EUR, GBP, CHF, CZK, DKK, NOK, SEK, CAD, AUD, HUF, JPY] }
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties: { email: { type: string, format: email }, password: { type: string } }
+    Session:
+      type: object
+      properties:
+        token: { type: string }
+        expiresAt: { type: string, format: date-time }
+        user: { type: object, properties: { id: { type: string, format: uuid }, email: { type: string }, displayName: { type: string } } }
+    Rates:
+      type: object
+      properties:
+        tableNo: { type: string }
+        effectiveDate: { type: string, format: date }
+        checkedAt: { type: string, format: date-time, description: Last successful check with NBP }
+        tradable: { type: boolean, description: False if the last successful check is older than 24 hours }
+        rates:
+          type: array
+          items:
+            type: object
+            properties: { rateId: { type: string }, code: { $ref: '#/components/schemas/ForeignCurrency' }, name: { type: string }, bid: { $ref: '#/components/schemas/Rate' }, ask: { $ref: '#/components/schemas/Rate' } }
+    RateHistory:
+      type: object
+      properties:
+        code: { $ref: '#/components/schemas/ForeignCurrency' }
+        rates:
+          type: array
+          items: { type: object, properties: { effectiveDate: { type: string, format: date }, bid: { $ref: '#/components/schemas/Rate' }, ask: { $ref: '#/components/schemas/Rate' } } }
+    Wallets:
+      type: object
+      properties:
+        accountVersion: { type: integer }
+        asOf: { type: string, format: date-time }
+        wallets:
+          type: array
+          items: { type: object, properties: { currency: { type: string }, balance: { $ref: '#/components/schemas/Money' } } }
+    Transaction:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        operationId: { type: string, format: uuid }
+        type: { type: string, enum: [FUND, BUY, SELL] }
+        currency: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        plnAmount: { $ref: '#/components/schemas/Money' }
+        appliedRate: { type: string, nullable: true }
+        accountVersion: { type: integer }
+        createdAt: { type: string, format: date-time }
+    Transactions:
+      type: object
+      properties:
+        accountVersion: { type: integer }
+        asOf: { type: string, format: date-time }
+        transactions: { type: array, items: { $ref: '#/components/schemas/Transaction' } }
+    FundingRequest:
+      type: object
+      required: [operationId, amount]
+      properties:
+        operationId: { type: string, format: uuid }
+        amount: { allOf: [ { $ref: '#/components/schemas/Money' } ], description: 1.00 to 10000.00 PLN }
+    TradeRequest:
+      type: object
+      required: [operationId, side, currency, amount, rateId]
+      properties:
+        operationId: { type: string, format: uuid }
+        side: { type: string, enum: [BUY, SELL] }
+        currency: { $ref: '#/components/schemas/ForeignCurrency' }
+        amount: { $ref: '#/components/schemas/Money' }
+        rateId: { type: string, description: The rate that the user saw and accepted }
+    Outcome:
+      type: object
+      required: [operationId, status]
+      properties:
+        operationId: { type: string, format: uuid }
+        status: { type: string, enum: [COMPLETED, REJECTED] }
+        rejectCode: { type: string, nullable: true, enum: [INSUFFICIENT_FUNDS, RATE_CHANGED, AMOUNT_TOO_SMALL, null] }
+        transaction: { nullable: true, allOf: [ { $ref: '#/components/schemas/Transaction' } ] }
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, enum: [VALIDATION_ERROR, UNAUTHORISED, EMAIL_IN_USE, OPERATION_NOT_FOUND, OPERATION_ID_REUSED, RATES_UNAVAILABLE, SERVER_ERROR] }
+            message: { type: string }

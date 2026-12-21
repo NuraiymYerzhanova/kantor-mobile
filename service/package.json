@@ -1,0 +1,14 @@
+{
+  "name": "kantor-mobile-service",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "design-check": "node db/design-check/check.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  }
+}
