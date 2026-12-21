@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: KantorMobile API
-  version: 0.1.0
+  version: 0.2.0
   description: >
-    M1 contract. Amounts and rates are decimal strings. Every route except
+    Contract from M1. All routes except /trades work in M2. Amounts and rates are decimal strings. Every route except
     register, login and health needs a bearer token. All money is virtual.
 servers:
   - url: /api/v1
@@ -89,7 +89,7 @@ paths:
         '503': { $ref: '#/components/responses/Error' }
   /trades:
     post:
-      summary: Buy or sell a currency
+      summary: Buy or sell a currency (planned for M3, not available yet)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TradeRequest' } } } }
       responses: *change
   /operations/{operationId}:
@@ -203,5 +203,5 @@ components:
         error:
           type: object
           properties:
-            code: { type: string, enum: [VALIDATION_ERROR, UNAUTHORISED, EMAIL_IN_USE, OPERATION_NOT_FOUND, OPERATION_ID_REUSED, RATES_UNAVAILABLE, SERVER_ERROR] }
+            code: { type: string, enum: [VALIDATION_ERROR, UNAUTHORISED, EMAIL_IN_USE, OPERATION_NOT_FOUND, OPERATION_ID_REUSED, NOT_FOUND, RATES_UNAVAILABLE, SERVER_ERROR] }
             message: { type: string }
