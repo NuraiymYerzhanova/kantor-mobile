@@ -1,0 +1,25 @@
+# Network test results
+
+Evidence: the messages that the BadNetwork tool recorded, and the database query that checked the server's own records. Defect: see docs/m3/M3_Resilience.md.
+
+Written by `npm run network-test` on 2026-12-23 08:16 UTC. Times are converted to the real waiting times of the app.
+
+| ID | Scenario | Expected result | Observed result | Evidence | Defect | Passed |
+|---|---|---|---|---|---|---|
+| S1 | No connection before a change | The change is blocked and nothing is sent | Blocked with the reason OFFLINE. 0 requests sent. Server balance still 1000.00 PLN | No change reached the network. Server database checked | - | Yes |
+| S2 | App opened offline | Saved data with its date appears within 3 s | Signed in, 1000.00 PLN shown with its date after 1 ms, without the network | No change reached the network. App state checked | - | Yes |
+| S3 | Reply lost after the server saved the change | Shown as unconfirmed, then the stored outcome. One transaction | Unconfirmed first, COMPLETED after 11.1 s. The trade was sent once. Server: 568.80 PLN, 100.00 EUR, 1 trade | Network log: POST /trades -> 201, but the REPLY WAS LOST; GET /wallets -> 200; GET /operations/ID -> 200. Server database checked | D2 | Yes |
+| S4 | Connection lost before the server received the change | Outcome check says 404, the same ID is sent again. One transaction | Request lost, 404 received, same ID sent again, 201. Server: 1 trade | Network log: POST /trades LOST before the service; GET /operations/ID -> 404; POST /trades -> 201. Server database checked | - | Yes |
+| S5 | Read timeout | At most 3 attempts. The saved copy stays on the screen | 3 attempts, gave up after 18.1 s. The copy with 1000.00 PLN stayed | No change reached the network. App state checked | - | Yes |
+| S6 | Slow reply (3 s read, 8 s change) | The result arrives. No timeout and no repeated request | Read finished after 3.1 s, change after 8.2 s. Each was sent once | Network log: GET /wallets -> 200 (slow); POST /trades -> 201 (slow). Server database checked | - | Yes |
+| S7 | First read fails, second succeeds | New data without an error message | First answer 503, second attempt 200. No error reached the user | Network log: GET /wallets answered with 503; GET /wallets -> 200. App state checked | - | Yes |
+| S8 | Same change sent 10 times with one ID | One transaction. One 201 and nine 200 answers | 1 × 201 and 9 × 200. Server: 568.80 PLN, 100.00 EUR, 1 trade | Network log: POST /trades -> 201; POST /trades -> 200. Server database checked | - | Yes |
+| S9 | Same ID with different content | Refused with 422. Nothing changes | 422 OPERATION_ID_REUSED. Server: still 1 trade | Network log: POST /trades -> 201; POST /trades -> 422. Server database checked | - | Yes |
+| S10 | Two devices spend the same balance at the same time | One success, one rejection. The balance is not negative | One COMPLETED, one INSUFFICIENT_FUNDS. Server: 68.80 PLN, 100.00 EUR | Network log: GET /wallets -> 200; POST /trades -> 201; POST /trades -> 409. Server database checked | - | Yes |
+| S11 | Connection returns | Phone and server show the same data within 10 s | The app noticed by itself. New balance after 4.2 s, synchronisation finished after 4.3 s | Network log: GET /wallets -> 200. App state checked | D5 | Yes |
+| S12 | App closed while a change is unconfirmed | The saved ID leads to the final outcome after the restart | After the restart: UNCONFIRMED, then COMPLETED. Not sent again. Server: 1 trade | Network log: POST /trades -> 201, but the REPLY WAS LOST; GET /operations/ID -> 200. Server database checked | - | Yes |
+| S13 | Older reply arrives after a newer one | The newer balance stays | Old answer (version 1) ignored, version 2 kept: 568.80 PLN | Network log: GET /wallets -> 200; POST /trades -> 201. App state checked | - | Yes |
+| S14 | NBP unavailable | Stored rates stay readable. Trading stops after 24 hours without a check | Rates of 2026-01-08 still shown. After 25 hours the trade was refused. Server: 0 trades | Network log: POST /trades -> 503. Server database checked | D4, D6 | Yes |
+| S15 | Rate changes before the user confirms | Rejected with RATE_CHANGED. The user must confirm the new rate | RATE_CHANGED, balance unchanged. After a new confirmation: bought at 4.4000 | Network log: POST /trades -> 409; GET /wallets -> 200; POST /trades -> 201. Server database checked | - | Yes |
+| S16 | Long outage while a change is unconfirmed | Stays unconfirmed, new changes are blocked, settled after reconnection | Unconfirmed during the outage, second change blocked. After reconnection: COMPLETED, 1 trade | Network log: POST /trades -> 201, but the REPLY WAS LOST; GET /operations/ID blocked; GET /operations/ID -> 200; GET /wallets -> 200. Server database checked | D3 | Yes |
+| S17 | Sign-out with an unconfirmed change | Saved data is deleted. The outcome is found at the next sign-in | No saved data after sign-out. After sign-in: COMPLETED, 1 trade | Network log: POST /trades -> 201, but the REPLY WAS LOST; GET /operations/ID -> 200; GET /wallets -> 200. Server database checked | - | Yes |
