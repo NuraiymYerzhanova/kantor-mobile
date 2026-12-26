@@ -13,9 +13,12 @@ const historySchema = z.object({
 
 export interface NbpRate { code: string; tableNo: string; effectiveDate: string; bid: number; ask: number }
 
-/** The only code that talks to the National Bank of Poland. */
+/**
+ * The only code that talks to the National Bank of Poland.
+ * It waits less than the app does (5 s), so the app gets a clear answer and not a timeout.
+ */
 export class NbpClient {
-  constructor(private readonly baseUrl: string, private readonly timeoutMs = 5000) {}
+  constructor(private readonly baseUrl: string, private readonly timeoutMs = 4000) {}
 
   async currentTable(): Promise<NbpRate[]> {
     const [table] = tableSchema.parse(await this.get('/exchangerates/tables/C/'));

@@ -22,10 +22,13 @@ export function createApp(options: { db: Database; nbp: NbpClient; allowLocalBro
 
   const app = express();
   app.disable('x-powered-by');
+  app.set('etag', false);
   if (options.allowLocalBrowser) app.use(localBrowser);
   app.use(express.json({ limit: '10kb' }));
 
   const api = express.Router();
+  // The app keeps its own dated copies. A hidden HTTP cache could show old data as new.
+  api.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   api.get('/health', (_req, res) => { res.json({ status: 'ok' }); });
   api.post('/auth/register', auth.register);
   api.post('/auth/login', auth.login);
@@ -36,6 +39,7 @@ export function createApp(options: { db: Database; nbp: NbpClient; allowLocalBro
   api.get('/wallets', accounts.wallets);
   api.get('/transactions', accounts.transactions);
   api.post('/fundings', operations.fund);
+  api.post('/trades', operations.trade);
   api.get('/operations/:operationId', operations.outcome);
 
   app.use('/api/v1', api);

@@ -1,8 +1,16 @@
-import type { Database } from './Database.ts';
+import type { Database, Queryable } from './Database.ts';
 import type { NbpClient, NbpRate } from './NbpClient.ts';
 import { ApiError } from './errors.ts';
 
 const MAX_CHECK_AGE_HOURS = 24;
+
+/** Trades are allowed only if the last successful NBP check is recent. */
+export async function ratesAreRecent(db: Queryable): Promise<boolean> {
+  const [row] = await db.query(
+    `SELECT EXISTS (SELECT 1 FROM rate_syncs WHERE kind = 'CURRENT' AND succeeded
+       AND finished_at > now() - make_interval(hours => $1)) AS recent`, [MAX_CHECK_AGE_HOURS]);
+  return Boolean(row!.recent);
+}
 
 export class RateService {
   constructor(private readonly db: Database, private readonly nbp: NbpClient) {}
@@ -18,13 +26,12 @@ export class RateService {
       throw new ApiError(503, 'RATES_UNAVAILABLE', 'The National Bank of Poland is not available and no rates are stored yet.');
     }
     const [check] = await this.db.query(
-      `SELECT finished_at, finished_at > now() - make_interval(hours => $1) AS recent
-       FROM rate_syncs WHERE kind = 'CURRENT' AND succeeded ORDER BY id DESC LIMIT 1`, [MAX_CHECK_AGE_HOURS]);
+      `SELECT finished_at FROM rate_syncs WHERE kind = 'CURRENT' AND succeeded ORDER BY id DESC LIMIT 1`);
     return {
       tableNo: rates[0]!.table_no,
       effectiveDate: rates[0]!.effective_date,
       checkedAt: new Date(check!.finished_at).toISOString(),
-      tradable: Boolean(check!.recent),
+      tradable: await ratesAreRecent(this.db),
       rates: rates.map((row) => ({
         rateId: String(row.id), code: row.currency_code, name: row.name, bid: row.bid, ask: row.ask,
       })),
