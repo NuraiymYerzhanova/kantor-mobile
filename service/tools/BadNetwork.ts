@@ -47,7 +47,10 @@ export class BadNetwork {
     }
     const loseReply = mode === 'lose-reply' && change;
     if (loseReply) this.mode = 'normal';
-    const delay = mode === 'slow' && !health ? (change ? 8000 : 3000) / this.speed : 0;
+    // A browser asks permission (OPTIONS) before each request to another port. A phone does not,
+    // so that extra message is not delayed: the browser version then waits as long as a phone.
+    const preflight = req.method === 'OPTIONS';
+    const delay = mode === 'slow' && !health && !preflight ? (change ? 8000 : 3000) / this.speed : 0;
 
     const outgoing = forward({ port: this.servicePort, host: '127.0.0.1', method: req.method, path: req.url, headers: req.headers }, (answer) => {
       const parts: Buffer[] = [];
