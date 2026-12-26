@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { createApp } from '../src/app.ts';
 import { Database } from '../src/Database.ts';
+import { plnValue } from '../src/MoneyCalculator.ts';
 import { NbpClient } from '../src/NbpClient.ts';
 
 // A stand-in for NBP, so the tests do not need the internet. The rates are invented.
@@ -58,6 +59,12 @@ test('registration creates an empty PLN wallet', async () => {
   assert.equal(status, 200);
   assert.deepEqual(body.wallets, [{ currency: 'PLN', balance: '0.00' }]);
   assert.equal(body.accountVersion, 0);
+});
+
+test('answers are never cached on the way', async () => {
+  const response = await fetch(`${base}/health`);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('etag'), null);
 });
 
 test('registration refuses bad input and a used email in any letter case', async () => {
@@ -186,4 +193,93 @@ test('past rates: valid period, empty period, wrong input and NBP failure', asyn
   nbpWorks = false;
   assert.equal((await read('EUR', '2026-01-05', '2026-01-07')).status, 503);
   nbpWorks = true;
+});
+
+test('money is exact and rounds half up', () => {
+  assert.equal(plnValue('100.00', '4.312000'), '431.20');
+  assert.equal(plnValue('0.01', '0.500000'), '0.01'); // exactly half a grosz
+  assert.equal(plnValue('0.01', '0.499999'), '0.00');
+  assert.equal(plnValue('999999999.99', '4.312000'), '4311999999.96');
+});
+
+async function trader(pln = '1000.00') {
+  await rates.refresh();
+  await db.query(`UPDATE rate_syncs SET finished_at = now() WHERE kind = 'CURRENT' AND succeeded`);
+  const { token } = await newUser();
+  await call('POST', '/fundings', { token, body: { operationId: randomUUID(), amount: pln } });
+  const rateId = (await call('GET', '/rates', { token })).body.rates[0].rateId as string;
+  const trade = (side: string, amount: string, extra = {}) =>
+    call('POST', '/trades', { token, body: { operationId: randomUUID(), side, currency: 'EUR', amount, rateId, ...extra } });
+  const balances = async () => Object.fromEntries(
+    (await call('GET', '/wallets', { token })).body.wallets.map((w: any) => [w.currency, w.balance]));
+  return { token, rateId, trade, balances };
+}
+
+test('buying uses the ask rate, selling uses the bid rate, and both wallets change', async () => {
+  const { trade, balances } = await trader();
+  const bought = await trade('BUY', '100.00');
+  assert.deepEqual([bought.status, bought.body.transaction.plnAmount, bought.body.transaction.appliedRate], [201, '431.20', '4.312000']);
+  assert.deepEqual(await balances(), { PLN: '568.80', EUR: '100.00' });
+  const sold = await trade('SELL', '100.00');
+  assert.deepEqual([sold.status, sold.body.transaction.plnAmount], [201, '422.66']);
+  assert.deepEqual(await balances(), { PLN: '991.46', EUR: '0.00' });
+});
+
+test('rejections are stored, repeatable and change nothing', async () => {
+  const { token, trade, balances } = await trader();
+  const operationId = randomUUID();
+  const first = await trade('BUY', '1000.00', { operationId });
+  assert.deepEqual([first.status, first.body.rejectCode, first.body.transaction], [409, 'INSUFFICIENT_FUNDS', null]);
+  await call('POST', '/fundings', { token, body: { operationId: randomUUID(), amount: '9000.00' } });
+  assert.deepEqual(await trade('BUY', '1000.00', { operationId }), first); // enough money now, same final answer
+  assert.equal((await trade('SELL', '0.01')).body.rejectCode, 'INSUFFICIENT_FUNDS');
+  assert.equal((await trade('BUY', '1.00', { rateId: '999999' })).body.rejectCode, 'RATE_CHANGED');
+  assert.deepEqual(await balances(), { PLN: '10000.00' });
+});
+
+test('trades refuse wrong input', async () => {
+  const { trade } = await trader();
+  for (const bad of [{ side: 'GIVE' }, { currency: 'PLN' }, { currency: 'XDR' }, { amount: '0.00' }, { amount: '-1.00' },
+    { amount: '1' }, { rateId: 'x' }, { operationId: 'x' }]) {
+    assert.equal((await trade('BUY', '1.00', bad)).status, 400, JSON.stringify(bad));
+  }
+});
+
+test('competing purchases cannot spend the same balance', async () => {
+  const { token, trade, balances } = await trader('500.00'); // enough for one purchase of 100 EUR
+  const answers = await Promise.all(Array.from({ length: 5 }, () => trade('BUY', '100.00')));
+  assert.deepEqual(answers.map((a) => a.status).sort(), [201, 409, 409, 409, 409]);
+  assert.deepEqual(await balances(), { PLN: '68.80', EUR: '100.00' });
+  const history = (await call('GET', '/transactions', { token })).body.transactions;
+  assert.equal(history.length, 2);
+});
+
+test('trading stops when the rates are old, and the same operation works later', async () => {
+  const { trade } = await trader();
+  const operationId = randomUUID();
+  await db.query(`UPDATE rate_syncs SET finished_at = now() - interval '25 hours'`);
+  assert.equal((await trade('BUY', '1.00', { operationId })).body.error.code, 'RATES_UNAVAILABLE');
+  await rates.refresh();
+  assert.equal((await trade('BUY', '1.00', { operationId })).status, 201);
+});
+
+test('the transactions always add up to the balances', async () => {
+  const { token, trade, balances } = await trader();
+  for (const [side, amount] of [['BUY', '33.33'], ['SELL', '11.11'], ['BUY', '0.01'], ['SELL', '7.77']]) await trade(side!, amount!);
+  const total: Record<string, number> = { PLN: 0, EUR: 0 };
+  const cents = (value: string) => Math.round(Number(value) * 100);
+  for (const t of (await call('GET', '/transactions', { token })).body.transactions) {
+    if (t.type === 'FUND') total.PLN! += cents(t.amount);
+    else { const sign = t.type === 'BUY' ? 1 : -1; total.PLN! -= sign * cents(t.plnAmount); total.EUR! += sign * cents(t.amount); }
+  }
+  const now = await balances();
+  assert.deepEqual(total, { PLN: cents(now.PLN), EUR: cents(now.EUR) });
+});
+
+test('password guessing is stopped after ten wrong attempts', async () => {
+  const { email } = await newUser();
+  for (let i = 0; i < 10; i++) assert.equal((await call('POST', '/auth/login', { body: { email, password: 'wrong' } })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { body: { email, password } })).status, 429);
+  const other = await newUser();
+  assert.equal((await call('POST', '/auth/login', { body: { email: other.email, password } })).status, 200);
 });
