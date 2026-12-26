@@ -73,6 +73,7 @@ The app needs no change. Type a number in this window and press Enter:
 | 4 | The next change is lost before the service | Unconfirmed, then sent again with the same ID |
 | 5 | The next change is done, but its reply is lost | Unconfirmed, then confirmed. Not done twice |
 | 6 | The next read gets an error | Repeated by itself |
+| r | Shows the latest 10 changes straight from the database, and how many operation IDs have more than one transaction (should be 0) | The server's own record of each result |
 
 The window lists every message, including the lost ones. On a phone, airplane mode shows the same
 offline behaviour.
