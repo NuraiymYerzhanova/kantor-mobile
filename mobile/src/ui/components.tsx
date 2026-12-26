@@ -1,19 +1,24 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { isStale } from '../core/DataRepository';
+import type { Snapshot } from '../core/types';
+import { dateTime } from './format';
+import { useNow } from './hooks';
 
 export const colors = {
   ink: '#14213d', soft: '#5b6780', line: '#d9dfe8', page: '#f4f6f9', card: '#ffffff',
   main: '#14532d', mainSoft: '#e3efe7', bad: '#a4262c', badSoft: '#fbeaea', note: '#7a5200', noteSoft: '#fff4d6',
 };
 
-export function Button(props: { title: string; onPress: () => void; busy?: boolean; plain?: boolean }) {
+export function Button(props: { title: string; onPress: () => void; busy?: boolean; disabled?: boolean; plain?: boolean }) {
+  const off = !!props.busy || !!props.disabled;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!props.busy, busy: !!props.busy }}
-      disabled={props.busy}
+      accessibilityState={{ disabled: off, busy: !!props.busy }}
+      disabled={off}
       onPress={props.onPress}
-      style={({ pressed }) => [styles.button, props.plain && styles.plain, (pressed || props.busy) && styles.dim]}
+      style={({ pressed }) => [styles.button, props.plain && styles.plain, (pressed || off) && styles.dim]}
     >
       {props.busy && <ActivityIndicator color={props.plain ? colors.main : '#fff'} />}
       <Text style={[styles.buttonText, props.plain && { color: colors.main }]}>{props.title}</Text>
@@ -39,17 +44,27 @@ export function Message({ kind, children }: { kind: 'bad' | 'good' | 'note'; chi
   );
 }
 
-/** Shows an error with a retry button, or a spinner while nothing has loaded yet. */
-export function LoadState(props: { error: string | null; loading: boolean; empty: boolean; onRetry: () => void }) {
+/** When the data was read from the service, and whether it may be too old to rely on. */
+export function Age({ snapshot }: { snapshot: Snapshot }) {
+  const old = isStale(snapshot, useNow());
+  return (
+    <Text style={[styles.subtitle, old && { color: colors.note, fontWeight: '600' }]}>
+      {old ? 'Old data, updated ' : 'Updated '}{dateTime(new Date(snapshot.fetchedAt).toISOString())}
+    </Text>
+  );
+}
+
+/** The state of a read. A failed read never removes the saved copy from the screen. */
+export function LoadState(props: { error: string | null; loading: boolean; snapshot: Snapshot | null }) {
   if (props.error) {
     return (
-      <View style={{ gap: 10 }}>
-        <Message kind="bad">{props.error}</Message>
-        <Button title="Try again" plain onPress={props.onRetry} />
-      </View>
+      <Message kind="bad">
+        {props.error}{props.snapshot ? ' You are looking at the saved copy.' : ' There is no saved copy yet.'}
+      </Message>
     );
   }
-  return props.loading && props.empty ? <ActivityIndicator accessibilityLabel="Loading" color={colors.main} style={{ marginTop: 24 }} /> : null;
+  return props.loading && !props.snapshot
+    ? <ActivityIndicator accessibilityLabel="Loading" color={colors.main} style={{ marginTop: 24 }} /> : null;
 }
 
 export function Choice<T extends string | number>(props: {
