@@ -5,7 +5,7 @@ import { NbpClient } from './NbpClient.ts';
 
 const CHECK_EVERY_MS = 30 * 60_000;
 
-const db = await Database.open({ url: config.databaseUrl, dataDir: config.dataDir });
+export const db = await Database.open({ url: config.databaseUrl, dataDir: config.dataDir });
 const { app, rateService } = createApp({
   db, nbp: new NbpClient(config.nbpBaseUrl), allowLocalBrowser: config.allowLocalBrowser,
 });
