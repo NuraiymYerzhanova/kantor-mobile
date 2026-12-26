@@ -1,14 +1,14 @@
 # KantorMobile: Mobile Currency Exchange System
 
 Project for *Network Issues in Mobile Systems 2026-2027* (Project A) by Nuraiym Yerzhanova, group L2026_20.
-Users sign up, add **simulated** money, see NBP exchange rates and, from M3, buy and sell currency.
-The app is designed to stay correct when the mobile connection is slow, lost or restored.
+Users sign up, add **simulated** money, see NBP exchange rates, and buy and sell currency.
+The app stays correct when the mobile connection is slow, lost or restored.
 
-**Status: M2, working client/server prototype.** Functions and known gaps: `docs/m2/M2_Prototype.md`.
+**Status: M3, network-resilient application.** Design choices, test matrix and limits: `docs/m3/M3_Resilience.md`.
 
 | Part | Technology | Folder |
 |---|---|---|
-| Mobile app | React Native (Expo), TypeScript, SecureStore | `mobile/` |
+| Mobile app | React Native (Expo), TypeScript, SQLite, SecureStore | `mobile/` |
 | Web service | Node.js 22+, Express, TypeScript | `service/` |
 | Database | PostgreSQL | `service/db/migrations/` |
 | External data | NBP Web API, table C | - |
@@ -46,26 +46,43 @@ in the phone's browser. If that fails too, the firewall or the Wi-Fi network is 
 ## Tests
 
     cd service
-    npm test                # 12 tests of the whole API
-    npm run typecheck
-    npm run design-check    # 10 checks of the database design from M1
+    npm test                  # 21 tests of the whole API
+    npm run load-check        # response time with 20 users
+    npm run design-check      # 10 checks of the database design from M1
 
-    cd ../mobile
-    npm run typecheck
+    cd ../mobile              # needs npm install in both folders
+    npm run network-test      # 17 network scenarios, writes docs/m3/network-test-results.md
 
-The API tests use a small stand-in for NBP with invented rates, so they do not need the internet.
+`npm run typecheck` works in both folders. All tests use a stand-in for NBP with invented rates,
+so they do not need the internet.
 
-## Show a failure
+## Network-failure demonstration
 
-- **Service not reachable:** stop the service with Ctrl+C, then press Refresh in the app.
-- **NBP not available:** set `NBP_BASE_URL=http://localhost:9` in `service/.env` and restart the service.
-  Current rates still come from the database. Past rates show a clear message.
+Stop the service and start it with a connection that you can damage:
 
-The full network-failure demonstration is part of M3.
+    cd service
+    npm run demo
+
+The app needs no change. Type a number in this window and press Enter:
+
+| Number | Effect | What to show in the app |
+|---|---|---|
+| 1 | Normal | - |
+| 2 | Slow: 3 s for a read, 8 s for a change | One result after a wait |
+| 3 | Offline until you type another number | Saved data stays, changes are blocked, reconnects by itself |
+| 4 | The next change is lost before the service | Unconfirmed, then sent again with the same ID |
+| 5 | The next change is done, but its reply is lost | Unconfirmed, then confirmed. Not done twice |
+| 6 | The next read gets an error | Repeated by itself |
+
+The window lists every message, including the lost ones. On a phone, airplane mode shows the same
+offline behaviour.
+
+**NBP not available:** set `NBP_BASE_URL=http://localhost:9` in `service/.env` and restart.
 
 ## Documents
 - M1 design report and editable diagrams: `docs/m1/`
 - M2 function list and known gaps: `docs/m2/`
+- M3 design choices and test matrix: `docs/m3/`
 - API contract: `docs/api/openapi.yaml`
 - Risk list: `docs/risks.md`
 
