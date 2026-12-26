@@ -4,7 +4,7 @@ Project for *Network Issues in Mobile Systems 2026-2027* (Project A) by Nuraiym 
 Users sign up, add **simulated** money, see NBP exchange rates, and buy and sell currency.
 The app stays correct when the mobile connection is slow, lost or restored.
 
-**Status: M3, network-resilient application.** Design choices, test matrix and limits: `docs/m3/M3_Resilience.md`.
+**Status: M4, final system.** Final report, user manual and demonstration script: `docs/m4/`.
 
 | Part | Technology | Folder |
 |---|---|---|
@@ -83,6 +83,7 @@ offline behaviour.
 - M1 design report and editable diagrams: `docs/m1/`
 - M2 function list and known gaps: `docs/m2/`
 - M3 design choices and test matrix: `docs/m3/`
+- M4 final report, user manual, demonstration script, as-built diagrams and screenshots: `docs/m4/`
 - API contract: `docs/api/openapi.yaml`
 - Risk list: `docs/risks.md`
 
