@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { messageOf } from '../api/ApiClient';
-import type { SessionManager } from '../api/SessionManager';
-import type { User } from '../api/types';
+import { messageOf } from '../core/ApiClient';
 import { Button, Field, Message, styles } from '../ui/components';
+import { useCore, useObservable } from '../ui/hooks';
 
-export function AuthScreen(props: { sessions: SessionManager; notice: string | null; onSignedIn: (user: User) => void }) {
+export function AuthScreen() {
+  const core = useCore();
+  const notice = useObservable(core.notice);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -17,9 +18,8 @@ export function AuthScreen(props: { sessions: SessionManager; notice: string | n
     setError(null);
     setBusy(true);
     try {
-      props.onSignedIn(creating
-        ? await props.sessions.register(email.trim(), password, name.trim())
-        : await props.sessions.login(email.trim(), password));
+      if (creating) await core.register(email.trim(), password, name.trim());
+      else await core.login(email.trim(), password);
     } catch (problem) {
       setError(messageOf(problem));
       setBusy(false);
@@ -30,7 +30,7 @@ export function AuthScreen(props: { sessions: SessionManager; notice: string | n
     <View style={[styles.page, { paddingTop: 48 }]}>
       <Text accessibilityRole="header" style={styles.title}>KantorMobile</Text>
       <Text style={styles.subtitle}>Practise currency exchange with simulated money and official NBP rates.</Text>
-      {props.notice && <Message kind="note">{props.notice}</Message>}
+      {notice && <Message kind="note">{notice}</Message>}
       <View style={[styles.card, styles.padded]}>
         {creating && <Field label="Name" value={name} onChangeText={setName} autoComplete="name" maxLength={80} />}
         <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email"

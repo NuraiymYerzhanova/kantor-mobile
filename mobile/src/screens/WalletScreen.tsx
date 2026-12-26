@@ -1,35 +1,34 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import type { ApiClient } from '../api/ApiClient';
-import type { Wallets } from '../api/types';
-import { useData } from '../api/useData';
-import { Button, LoadState, styles } from '../ui/components';
-import { dateTime, money } from '../ui/format';
+import { PATHS } from '../core/DataRepository';
+import type { Wallets } from '../core/types';
+import { Age, Button, LoadState, styles } from '../ui/components';
+import { money } from '../ui/format';
+import { useSnapshot } from '../ui/hooks';
 import { ChangeScreen } from './ChangeScreen';
 
-export function WalletScreen({ api }: { api: ApiClient }) {
-  const wallets = useData<Wallets>(api, '/wallets');
+export function WalletScreen() {
   const [adding, setAdding] = useState(false);
-  if (adding) return <ChangeScreen api={api} onBack={() => { setAdding(false); void wallets.reload(); }} />;
+  const { snapshot, loading, error, reload } = useSnapshot<Wallets>(PATHS.wallets);
+  if (adding) return <ChangeScreen currency={null} onBack={() => setAdding(false)} />;
   return (
     <View style={styles.page}>
       <Text accessibilityRole="header" style={styles.title}>Wallets</Text>
-      <LoadState {...wallets} empty={!wallets.data} onRetry={wallets.reload} />
-      {wallets.data && (
-        <>
-          <Text style={styles.subtitle}>Simulated money. Updated {dateTime(wallets.data.asOf)}.</Text>
-          <View style={styles.card}>
-            {wallets.data.wallets.map((wallet, index) => (
-              <View key={wallet.currency} style={[styles.row, index > 0 && styles.divider]}>
-                <Text style={styles.strong}>{wallet.currency}</Text>
-                <Text style={[styles.number, { fontSize: 20 }]}>{money(wallet.balance)}</Text>
-              </View>
-            ))}
-          </View>
-          <Button title="Add simulated money" onPress={() => setAdding(true)} />
-          <Button title="Refresh" plain busy={wallets.loading} onPress={wallets.reload} />
-        </>
+      {snapshot && <Age snapshot={snapshot} />}
+      <LoadState error={error} loading={loading} snapshot={snapshot} />
+      {snapshot && (
+        <View style={styles.card}>
+          {snapshot.data.wallets.map((wallet, index) => (
+            <View key={wallet.currency} style={[styles.row, index > 0 && styles.divider]}>
+              <Text style={styles.strong}>{wallet.currency}</Text>
+              <Text style={[styles.number, { fontSize: 20 }]}>{money(wallet.balance)}</Text>
+            </View>
+          ))}
+        </View>
       )}
+      <Text style={styles.small}>All money here is simulated. To buy or sell, choose a currency in Rates.</Text>
+      <Button title="Add simulated money" onPress={() => setAdding(true)} />
+      <Button title="Refresh" plain busy={loading} onPress={reload} />
     </View>
   );
 }
