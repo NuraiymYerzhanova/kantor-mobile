@@ -28,17 +28,17 @@ export function useSnapshot<T>(path: string) {
   const { data } = useCore();
   const snapshot = useObservable(data.watch<T>(path));
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ message: string; at: number } | null>(null);
   const request = useRef(0);
 
   const reload = useCallback(async () => {
     const mine = ++request.current;
     setLoading(true);
-    setError(null);
+    setFailure(null);
     try {
       await data.refresh<T>(path);
     } catch (problem) {
-      if (mine === request.current) setError(messageOf(problem));
+      if (mine === request.current) setFailure({ message: messageOf(problem), at: Date.now() });
     } finally {
       if (mine === request.current) setLoading(false);
     }
@@ -50,5 +50,7 @@ export function useSnapshot<T>(path: string) {
     return () => { request.current++; };
   }, [data, path, reload]);
 
+  // A failed read is old news once a newer copy arrives, for example after synchronisation.
+  const error = failure && !(snapshot && snapshot.fetchedAt > failure.at) ? failure.message : null;
   return { snapshot, loading, error, reload };
 }
