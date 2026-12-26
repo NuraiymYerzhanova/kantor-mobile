@@ -1,6 +1,6 @@
 {
   "name": "kantor-mobile-service",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,9 +9,11 @@
   "scripts": {
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
+    "demo": "tsx tools/demo.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "design-check": "node db/design-check/check.mjs"
+    "design-check": "node db/design-check/check.mjs",
+    "load-check": "tsx tools/load-check.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
